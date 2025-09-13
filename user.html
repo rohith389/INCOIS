@@ -1,0 +1,1092 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>INCOIS Citizen Reporting Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.js"></script>
+    <!-- LeafletJS for interactive map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        'incois-blue': {
+                            '50': '#eff6ff',
+                            '100': '#dbeafe',
+                            '200': '#bfdbfe',
+                            '300': '#93c5fd',
+                            '400': '#60a5fa',
+                            '500': '#3b82f6',
+                            '600': '#2563eb',
+                            '700': '#1d4ed8',
+                            '800': '#1e40af',
+                            '900': '#1e3a8a',
+                        },
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+        .modal-backdrop {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            z-index: 40;
+            animation: fadeIn 0.3s ease-out;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 50;
+            animation: slideUp 0.4s ease-out;
+        }
+        .sidebar {
+            transition: transform 0.3s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        @keyframes slideUp {
+            from { transform: translate(-50%, -40%); opacity: 0; }
+            to { transform: translate(-50%, -50%); opacity: 1; }
+        }
+
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+        
+        /* Leaflet override */
+        .leaflet-pane {
+            z-index: 1;
+        }
+        .leaflet-top, .leaflet-bottom {
+            z-index: 2;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 font-sans">
+    
+    <!-- Loading Overlay -->
+    <div id="loading-overlay" class="fixed inset-0 bg-slate-100 flex items-center justify-center z-[60]">
+        <div class="text-center">
+            <i data-lucide="loader-2" class="animate-spin h-12 w-12 text-incois-blue-700 mx-auto"></i>
+            <p class="mt-4 text-lg text-gray-600">Initializing...</p>
+        </div>
+    </div>
+
+    <!-- Auth Container -->
+    <div id="auth-container" class="hidden fixed inset-0 bg-slate-100 flex items-center justify-center z-40">
+        <!-- Login Form -->
+        <div id="login-form-container" class="bg-white p-8 rounded-lg shadow-xl w-full max-w-sm">
+            <div class="text-center mb-6">
+                <i data-lucide="waves" class="h-12 w-12 text-incois-blue-700 mx-auto"></i>
+                <h2 class="text-2xl font-bold text-gray-800 mt-4">Sign In to INCOIS Watch</h2>
+            </div>
+            <form id="login-form">
+                <div class="space-y-4">
+                    <div>
+                        <label for="login-email" class="block text-sm font-medium text-gray-700">Email Address</label>
+                        <input type="email" id="login-email" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-incois-blue-500 focus:border-incois-blue-500">
+                    </div>
+                    <div>
+                        <label for="login-password" class="block text-sm font-medium text-gray-700">Password</label>
+                        <input type="password" id="login-password" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-incois-blue-500 focus:border-incois-blue-500">
+                    </div>
+                     <p id="login-error" class="text-sm text-red-600 hidden"></p>
+                    <button type="submit" class="w-full bg-incois-blue-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-incois-blue-800 transition duration-300 flex items-center justify-center">Sign In</button>
+                </div>
+            </form>
+            <div class="mt-4 text-center">
+                <button id="anonymous-login-btn" class="text-sm text-incois-blue-600 hover:underline">Continue as Guest</button>
+            </div>
+            <div class="mt-4 text-center">
+                <p class="text-sm text-gray-600">
+                    Don't have an account? <button id="show-register-btn" class="font-medium text-incois-blue-600 hover:underline">Register</button>
+                </p>
+            </div>
+        </div>
+
+        <!-- Register Form -->
+        <div id="register-form-container" class="hidden bg-white p-8 rounded-lg shadow-xl w-full max-w-sm">
+            <div class="text-center mb-6">
+                <i data-lucide="user-plus" class="h-12 w-12 text-incois-blue-700 mx-auto"></i>
+                <h2 class="text-2xl font-bold text-gray-800 mt-4">Create an Account</h2>
+            </div>
+            <form id="register-form">
+                <div class="space-y-4">
+                    <div>
+                        <label for="register-name" class="block text-sm font-medium text-gray-700">Full Name</label>
+                        <input type="text" id="register-name" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-incois-blue-500 focus:border-incois-blue-500">
+                    </div>
+                    <div>
+                        <label for="register-email" class="block text-sm font-medium text-gray-700">Email Address</label>
+                        <input type="email" id="register-email" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-incois-blue-500 focus:border-incois-blue-500">
+                    </div>
+                    <div>
+                        <label for="register-password" class="block text-sm font-medium text-gray-700">Password</label>
+                        <input type="password" id="register-password" required minlength="6" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-incois-blue-500 focus:border-incois-blue-500">
+                    </div>
+                    <p id="register-error" class="text-sm text-red-600 hidden"></p>
+                    <button type="submit" class="w-full bg-incois-blue-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-incois-blue-800 transition duration-300">Register</button>
+                </div>
+            </form>
+            <div class="mt-4 text-center">
+                <p class="text-sm text-gray-600">
+                    Already have an account? <button id="show-login-btn" class="font-medium text-incois-blue-600 hover:underline">Sign In</button>
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <div id="app" class="flex h-screen overflow-hidden hidden">
+        <!-- Sidebar -->
+        <aside id="sidebar" class="bg-incois-blue-800 text-white w-64 space-y-6 py-7 px-2 absolute inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 z-30">
+            <a href="#" class="text-white flex items-center space-x-2 px-4">
+                <i data-lucide="waves" class="h-8 w-8"></i>
+                <span class="text-2xl font-extrabold">INCOIS Watch</span>
+            </a>
+
+            <nav>
+                <a href="#" class="nav-link flex items-center space-x-3 bg-incois-blue-900 text-white py-2.5 px-4 rounded-lg transition duration-200" data-view="dashboard">
+                    <i data-lucide="layout-dashboard"></i>
+                    <span>Dashboard</span>
+                </a>
+                <a href="#" onclick="openModal('reportModal')" class="flex items-center space-x-3 hover:bg-incois-blue-700 py-2.5 px-4 rounded-lg transition duration-200 mt-2">
+                    <i data-lucide="plus-circle"></i>
+                    <span>New Report</span>
+                </a>
+                <a href="#" onclick="openMyReportsModal()" class="flex items-center space-x-3 hover:bg-incois-blue-700 py-2.5 px-4 rounded-lg transition duration-200 mt-2">
+                    <i data-lucide="history"></i>
+                    <span>My Reports</span>
+                </a>
+                <a href="#" class="nav-link flex items-center space-x-3 hover:bg-incois-blue-700 py-2.5 px-4 rounded-lg transition duration-200 mt-2" data-view="social">
+                    <i data-lucide="rss"></i>
+                    <span>Social Feed</span>
+                </a>
+                <a href="#" onclick="openModal('profileModal')" class="flex items-center space-x-3 hover:bg-incois-blue-700 py-2.5 px-4 rounded-lg transition duration-200 mt-2">
+                    <i data-lucide="user-circle"></i>
+                    <span>Profile</span>
+                </a>
+                <a href="#" id="logout-btn" class="flex items-center space-x-3 hover:bg-incois-blue-700 py-2.5 px-4 rounded-lg transition duration-200 mt-2">
+                    <i data-lucide="log-out"></i>
+                    <span>Logout</span>
+                </a>
+            </nav>
+
+            <div class="px-4 absolute bottom-4">
+                <p class="text-xs text-incois-blue-300">&copy; 2024 INCOIS. All rights reserved.</p>
+            </div>
+        </aside>
+
+        <!-- Main content -->
+        <div class="flex-1 flex flex-col overflow-hidden">
+            <!-- Header -->
+            <header class="bg-white shadow-sm flex items-center justify-between p-4 z-10">
+                <div class="flex items-center">
+                    <button id="menu-button" class="md:hidden mr-4 text-gray-600">
+                        <i data-lucide="menu" class="w-6 h-6"></i>
+                    </button>
+                    <h1 id="header-title" class="text-2xl font-semibold text-gray-800">Hazard Dashboard</h1>
+                </div>
+                <div class="flex items-center space-x-4">
+                     <span id="welcome-message" class="text-sm text-gray-600 hidden sm:block"></span>
+                     <div id="user-achievement-badge" class="flex items-center space-x-1 bg-indigo-100 text-indigo-800 px-2 py-1 rounded-full text-xs font-semibold mr-2 hidden">
+                        <i data-lucide="award" class="w-4 h-4"></i>
+                        <span id="user-badge-label">Rising Reporter</span>
+                     </div>
+                     <div id="user-trust-badge" class="flex items-center space-x-1 bg-green-100 text-green-800 px-2 py-1 rounded-full text-xs font-semibold mr-2">
+                        <i data-lucide="shield-check" class="w-4 h-4"></i>
+                        <span id="user-trust-score-badge">10/10</span>
+                     </div>
+                     <div id="user-avatar" class="w-10 h-10 rounded-full bg-incois-blue-500 text-white flex items-center justify-center font-bold">
+                        <span id="user-avatar-text">CR</span>
+                     </div>
+                </div>
+            </header>
+
+            <!-- Main content area -->
+            <main class="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
+                <!-- Dashboard View -->
+                <div id="dashboard-view" class="view-content">
+                    <div class="grid grid-cols-1 lg:grid-cols-4 gap-6 h-full">
+                        <div class="lg:col-span-3 h-full flex flex-col">
+                            <div class="bg-white p-4 rounded-lg shadow-md flex-1 relative">
+                                <div id="map" class="bg-slate-200 w-full h-full rounded-md z-0"></div>
+                                <div class="absolute top-6 right-6 bg-white/80 backdrop-blur-sm p-3 rounded-lg shadow-lg z-[2]">
+                                    <h3 class="font-bold text-sm mb-2 text-gray-700">Legend</h3>
+                                    <div class="space-y-2">
+                                        <div class="flex items-center"><div class="w-3 h-3 rounded-full bg-red-500 mr-2 border border-red-700"></div><span class="text-xs">Tsunami Alert</span></div>
+                                        <div class="flex items-center"><div class="w-3 h-3 rounded-full bg-blue-500 mr-2 border border-blue-700"></div><span class="text-xs">High Waves</span></div>
+                                        <div class="flex items-center"><div class="w-3 h-3 rounded-full bg-yellow-400 mr-2 border border-yellow-600"></div><span class="text-xs">Storm Surge</span></div>
+                                        <div class="flex items-center"><div class="w-3 h-3 rounded-full bg-purple-500 mr-2 border border-purple-700"></div><span class="text-xs">Coastal Flooding</span></div>
+                                    </div>
+                                </div>
+                                <!-- Report Details Panel -->
+                                <div id="report-details-panel" class="hidden mt-4 p-4 border border-slate-200 rounded-lg bg-slate-50 shadow-inner"></div>
+                            </div>
+                        </div>
+                        <div class="lg:col-span-1 h-full flex flex-col gap-6">
+                            <div class="bg-white p-4 rounded-lg shadow-md">
+                                <h2 class="text-lg font-bold text-gray-800 mb-4 flex items-center"><i data-lucide="filter" class="mr-2"></i> Filters</h2>
+                                <div class="space-y-4">
+                                    <div>
+                                        <label for="event-type-filter" class="block text-sm font-medium text-gray-700">Event Type</label>
+                                        <select id="event-type-filter" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-incois-blue-500 focus:border-incois-blue-500 sm:text-sm rounded-md">
+                                            <option value="All">All</option>
+                                            <option value="Tsunami">Tsunami</option>
+                                            <option value="Storm Surge">Storm Surge</option>
+                                            <option value="High Waves">High Waves</option>
+                                            <option value="Coastal Flooding">Coastal Flooding</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label for="date-range-filter" class="block text-sm font-medium text-gray-700">Date After</label>
+                                        <input type="date" id="date-range-filter" class="mt-1 focus:ring-incois-blue-500 focus:border-incois-blue-500 block w-full shadow-sm sm:text-sm border-gray-300 rounded-md">
+                                    </div>
+                                    <button id="apply-filters-btn" class="w-full bg-incois-blue-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-incois-blue-800 transition duration-300 flex items-center justify-center">
+                                        <i data-lucide="search" class="mr-2 h-4 w-4"></i>Apply Filters
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="bg-white p-4 rounded-lg shadow-md flex-1">
+                                <h2 class="text-lg font-bold text-gray-800 mb-4 flex items-center"><i data-lucide="zap" class="mr-2 text-yellow-500"></i> Live Reports</h2>
+                                <div id="live-feed-container" class="space-y-4 max-h-[60vh] overflow-y-auto"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Social Feed View -->
+                <div id="social-view" class="view-content hidden">
+                    <div class="bg-white p-6 rounded-lg shadow-md">
+                        <h2 class="text-xl font-bold text-gray-800 mb-4 flex items-center"><i data-lucide="rss" class="mr-2 text-orange-500"></i> Social Media & News</h2>
+                        <div id="social-feed-container" class="space-y-3 pr-2 h-[75vh] overflow-y-auto"></div>
+                    </div>
+                </div>
+
+            </main>
+        </div>
+    </div>
+    
+    <!-- Modal Backdrop -->
+    <div id="modal-backdrop" class="modal-backdrop"></div>
+
+    <!-- Report Submission Modal -->
+    <div id="reportModal" class="modal w-11/12 md:w-1/2 lg:w-1/3 bg-white rounded-lg shadow-xl">
+        <div class="p-6">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-2xl font-bold text-gray-800">Submit Hazard Report</h2>
+                <button onclick="closeModal('reportModal')" class="text-gray-500 hover:text-gray-800">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </div>
+            <form id="reportForm" class="space-y-4">
+                 <div>
+                    <label for="report-event-type" class="block text-sm font-medium text-gray-700">Event Type</label>
+                    <select id="report-event-type" required class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-incois-blue-500 focus:border-incois-blue-500 sm:text-sm rounded-md">
+                        <option value="">Select event type...</option>
+                        <option>Tsunami</option>
+                        <option>Storm Surge</option>
+                        <option>High Waves</option>
+                        <option>Swell Surge</option>
+                        <option>Coastal Flooding</option>
+                        <option>Coastal Damage</option>
+                        <option>Unusual Tide</option>
+                        <option>Other</option>
+                    </select>
+                </div>
+                 <div>
+                    <label for="location" class="block text-sm font-medium text-gray-700">Location</label>
+                    <div class="mt-1 flex rounded-md shadow-sm">
+                        <input type="text" id="location" placeholder="Click the pin or start typing location..." required readonly class="focus:ring-incois-blue-500 focus:border-incois-blue-500 flex-1 block w-full rounded-none rounded-l-md sm:text-sm border-gray-300 bg-gray-100">
+                        <button type="button" id="geolocate-btn" class="inline-flex items-center px-3 rounded-r-md border border-l-0 border-gray-300 bg-gray-50 text-gray-500 text-sm hover:bg-gray-100">
+                            <i data-lucide="map-pin" class="h-5 w-5"></i>
+                        </button>
+                        <div id="location-autofill" class="absolute left-0 top-full w-full bg-white border border-gray-200 rounded shadow z-10 hidden"></div>
+                    </div>
+                </div>
+                 <div>
+                    <label for="description" class="block text-sm font-medium text-gray-700">Description</label>
+                    <div class="relative flex items-center">
+                        <textarea id="description" rows="3" class="mt-1 shadow-sm focus:ring-incois-blue-500 focus:border-incois-blue-500 mt-1 block w-full sm:text-sm border border-gray-300 rounded-md" placeholder="Describe what you are observing..."></textarea>
+                        <button type="button" id="voice-desc-btn" title="Speak description" style="position:absolute; right:48px; bottom:8px; background:#2563eb; color:#fff; border:none; border-radius:50%; width:36px; height:36px; display:flex; align-items:center; justify-content:center;">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width:22px; height:22px;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18v2m0 0a6 6 0 01-6-6h0a6 6 0 016-6h0a6 6 0 016 6h0a6 6 0 01-6 6zm0 0V6m0 0a2 2 0 012 2v4a2 2 0 01-4 0V8a2 2 0 012-2z"/></svg>
+                        </button>
+                        <button type="button" id="pause-desc-btn" title="Pause/Resume recording" style="position:absolute; right:8px; bottom:8px; background:#f59e42; color:#fff; border:none; border-radius:50%; width:36px; height:36px; display:flex; align-items:center; justify-content:center; display:none;">
+                            <svg id="pause-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width:22px; height:22px;"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+                            <svg id="resume-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width:22px; height:22px; display:none;"><polygon points="6,4 20,12 6,20"/></svg>
+                        </button>
+                    </div>
+                    <small id="voice-desc-status" class="block text-xs text-gray-500 mt-1"></small>
+                 </div>
+                 <div>
+                    <label class="block text-sm font-medium text-gray-700">Upload Media <span class="text-red-600">*</span></label>
+                    <div class="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-gray-300 border-dashed rounded-md">
+                        <div class="space-y-1 text-center">
+                            <i data-lucide="upload-cloud" class="mx-auto h-12 w-12 text-gray-400"></i>
+                            <div class="flex text-sm text-gray-600">
+                                <label for="file-upload" class="relative cursor-pointer bg-white rounded-md font-medium text-incois-blue-600 hover:text-incois-blue-500 focus-within:outline-none">
+                                    <span>Upload photos or videos (required)</span>
+                                    <input id="file-upload" name="file-upload" type="file" accept="image/*,video/*" required class="mx-auto block" style="max-width:220px;">
+                                    <button type="button" id="capture-photo-btn" class="mt-2 bg-incois-blue-700 text-white px-4 py-2 rounded hover:bg-incois-blue-800 transition flex items-center"><i data-lucide="camera" class="mr-2"></i>Capture Photo</button>
+    <!-- Camera Modal -->
+    <div id="camera-modal" class="modal w-11/12 md:w-1/2 lg:w-1/3 bg-white rounded-lg shadow-xl" style="display:none;">
+        <div class="p-6 flex flex-col items-center">
+            <h2 class="text-xl font-bold mb-4">Capture Photo</h2>
+            <video id="camera-video" autoplay playsinline width="320" height="240" class="rounded shadow mb-4 bg-black"></video>
+            <canvas id="camera-canvas" width="320" height="240" style="display:none;"></canvas>
+            <div class="flex gap-4 mt-2">
+                <button id="take-photo-btn" class="bg-incois-blue-700 text-white px-4 py-2 rounded hover:bg-incois-blue-800 transition">Take Photo</button>
+                <button id="close-camera-btn" class="bg-gray-300 text-gray-800 px-4 py-2 rounded hover:bg-gray-400 transition">Cancel</button>
+            </div>
+        </div>
+    </div>
+                                </label>
+                            </div>
+                            <p id="file-upload-status" class="text-xs text-gray-500">PNG, JPG, MP4 up to 10MB</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex justify-end space-x-3 pt-2">
+                    <button type="button" onclick="closeModal('reportModal')" class="bg-gray-200 text-gray-800 font-bold py-2 px-4 rounded-lg hover:bg-gray-300 transition duration-300">Cancel</button>
+                    <button type="submit" id="submit-report-btn" class="bg-incois-blue-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-incois-blue-800 transition duration-300 flex items-center">
+                        <i data-lucide="send" class="mr-2 h-4 w-4"></i>Submit
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <!-- My Reports Modal -->
+    <div id="myReportsModal" class="modal w-11/12 md:w-2/3 lg:w-1/2 bg-white rounded-lg shadow-xl">
+        <div class="p-6">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-2xl font-bold text-gray-800">My Submitted Reports</h2>
+                <button onclick="closeMyReportsModal()" class="text-gray-500 hover:text-gray-800">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </div>
+            <div class="max-h-96 overflow-y-auto">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Event</th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Location</th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="my-reports-table-body" class="bg-white divide-y divide-gray-200"></tbody>
+                </table>
+            </div>
+             <div class="flex justify-end pt-4">
+                <button type="button" onclick="closeMyReportsModal()" class="bg-incois-blue-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-incois-blue-800 transition duration-300">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Profile Modal -->
+    <div id="profileModal" class="modal w-11/12 md:w-1/2 lg:w-1/3 bg-white rounded-lg shadow-xl">
+        <div class="p-6">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-2xl font-bold text-gray-800">User Profile</h2>
+                <button onclick="closeModal('profileModal')" class="text-gray-500 hover:text-gray-800"><i data-lucide="x" class="w-6 h-6"></i></button>
+            </div>
+            <div class="space-y-4">
+                <div class="flex items-center space-x-4">
+                    <div id="profile-avatar" class="w-20 h-20 rounded-full bg-incois-blue-500 text-white flex items-center justify-center font-bold text-2xl">
+                        <span id="profile-avatar-text">CR</span>
+                    </div>
+                    <div>
+                        <h3 id="profile-name" class="text-lg font-bold text-gray-900">Citizen Reporter</h3>
+                        <p id="profile-email" class="text-sm text-gray-500"></p>
+                    </div>
+                </div>
+                <div>
+                    <h4 class="font-semibold text-gray-700">User ID:</h4>
+                     <p id="profile-uid" class="text-sm text-gray-500 break-all"></p>
+                </div>
+                 <div>
+                    <h4 class="font-semibold text-gray-700">Trust Score:</h4>
+                    <p id="profile-trust-score" class="text-gray-600 font-bold">N/A</p>
+                </div>
+                <div>
+                    <h4 class="font-semibold text-gray-700">Role:</h4>
+                    <p class="text-gray-600">Citizen</p>
+                </div>
+                 <div>
+                    <h4 class="font-semibold text-gray-700">Authentication:</h4>
+                    <p id="profile-auth-status" class="text-gray-600"></p>
+                </div>
+                <div class="flex justify-end space-x-3 pt-2">
+                    <button type="button" onclick="closeModal('profileModal')" class="bg-gray-200 text-gray-800 font-bold py-2 px-4 rounded-lg hover:bg-gray-300 transition duration-300">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, onAuthStateChanged, signInAnonymously, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, query, where, onSnapshot, serverTimestamp, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getStorage, ref, uploadBytesResumable, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
+        // Import Appwrite SDK
+        import { Client, Storage, ID } from "https://cdn.jsdelivr.net/npm/appwrite@13.0.0/+esm";
+
+        // DOM Elements
+        const appContainer = document.getElementById('app');
+        const loadingOverlay = document.getElementById('loading-overlay');
+        const authContainer = document.getElementById('auth-container');
+        const loginFormContainer = document.getElementById('login-form-container');
+        const registerFormContainer = document.getElementById('register-form-container');
+        const loginForm = document.getElementById('login-form');
+        const registerForm = document.getElementById('register-form');
+        const anonymousLoginBtn = document.getElementById('anonymous-login-btn');
+        const showRegisterBtn = document.getElementById('show-register-btn');
+        const showLoginBtn = document.getElementById('show-login-btn');
+
+        const logoutBtn = document.getElementById('logout-btn');
+        const welcomeMessage = document.getElementById('welcome-message');
+        const userAvatarText = document.getElementById('user-avatar-text');
+        const loginError = document.getElementById('login-error');
+        const headerTitle = document.getElementById('header-title');
+
+        const profileName = document.getElementById('profile-name');
+        const profileEmail = document.getElementById('profile-email');
+        const profileUid = document.getElementById('profile-uid');
+        const profileAvatarText = document.getElementById('profile-avatar-text');
+        const profileAuthStatus = document.getElementById('profile-auth-status');
+        const profileTrustScore = document.getElementById('profile-trust-score');
+        
+        // --- FIREBASE SETUP ---
+        const firebaseConfig = {
+          apiKey: "AIzaSyDvJi9RfAY30si_nH_Cs_ca0J8WzZRNfY8",
+          authDomain: "sih22-2d9d5.firebaseapp.com",
+          projectId: "sih22-2d9d5",
+          storageBucket: "sih22-2d9d5.appspot.com",
+          messagingSenderId: "981366574909",
+          appId: "1:981366574909:web:eaea0298ed9e4fc72a3f54"
+        };
+        
+        let app_firebase, auth, db, firebaseStorage;
+        try {
+            app_firebase = initializeApp(firebaseConfig);
+            auth = getAuth(app_firebase);
+            db = getFirestore(app_firebase);
+            firebaseStorage = getStorage(app_firebase);
+        } catch (error) {
+            console.error("Firebase initialization failed:", error);
+            loadingOverlay.innerHTML = `<div class="text-center text-red-600 p-4"><i data-lucide="alert-triangle" class="h-12 w-12 mx-auto"></i><h2 class="mt-4 text-lg font-bold">Firebase Initialization Failed</h2><p class="mt-2 text-sm">Please check your Firebase configuration and ensure it is correct.</p></div>`;
+            lucide.createIcons();
+        }
+
+        // --- APPWRITE SETUP (for media uploads only) ---
+        const APPWRITE_ENDPOINT = "https://nyc.cloud.appwrite.io/v1";
+        const APPWRITE_PROJECT_ID = "68bbb82d002c4764a68b";
+        const APPWRITE_BUCKET_ID = "68bbb9e20001af1ba9bd"; // <-- Replace with your Appwrite bucket ID
+        // If using API key for server-side, use Appwrite Functions or session for client-side auth
+
+        const appwriteClient = new Client();
+        appwriteClient.setEndpoint(APPWRITE_ENDPOINT).setProject(APPWRITE_PROJECT_ID);
+        const appwriteStorage = new Storage(appwriteClient);
+
+        let isAppInitialized = false;
+        let myReportsUnsubscribe = null;
+        let verifiedReportsUnsubscribe = null;
+        let currentPosition = null;
+
+        const toggleAuthForms = () => {
+            loginFormContainer.classList.toggle('hidden');
+            registerFormContainer.classList.toggle('hidden');
+        };
+        showRegisterBtn.addEventListener('click', toggleAuthForms);
+        showLoginBtn.addEventListener('click', toggleAuthForms);
+
+        if (auth) {
+            onAuthStateChanged(auth, async (user) => {
+                loadingOverlay.classList.add('hidden');
+                if (user) {
+                    if (!user.isAnonymous) {
+                        const userDocRef = doc(db, "users", user.uid);
+                        const userDocSnap = await getDoc(userDocRef);
+                        if (userDocSnap.exists()) {
+                            const userData = userDocSnap.data();
+                            if (userData.role === 'admin') {
+                                loginError.textContent = "Admin accounts cannot use this dashboard. Please use the Admin Panel.";
+                                loginError.classList.remove('hidden');
+                                signOut(auth);
+                                return;
+                            }
+                            const trustScore = userData.trustScore !== undefined ? userData.trustScore : 10;
+                            if (trustScore < 3) {
+                                loginError.textContent = "Your account is suspended due to a low trust score.";
+                                loginError.classList.remove('hidden');
+                                signOut(auth);
+                                return;
+                            }
+                            profileTrustScore.textContent = `${trustScore} / 10`;
+                            document.getElementById('user-trust-score-badge').textContent = `${trustScore}/10`;
+                            document.getElementById('user-trust-badge').classList.toggle('bg-green-100', trustScore >= 8);
+                            document.getElementById('user-trust-badge').classList.toggle('bg-yellow-100', trustScore < 8 && trustScore >= 5);
+                            document.getElementById('user-trust-badge').classList.toggle('bg-red-100', trustScore < 5);
+                        } else {
+                             await setDoc(doc(db, "users", user.uid), { uid: user.uid, displayName: user.displayName, email: user.email, trustScore: 10, createdAt: serverTimestamp() });
+                            profileTrustScore.textContent = `10 / 10`;
+                            document.getElementById('user-trust-score-badge').textContent = `10/10`;
+                        }
+                    } else {
+                         profileTrustScore.textContent = 'N/A (Guest)';
+                         document.getElementById('user-trust-score-badge').textContent = 'N/A';
+                    }
+
+                    authContainer.classList.add('hidden');
+                    appContainer.classList.remove('hidden');
+                    loginError.classList.add('hidden');
+                    const displayName = user.displayName;
+                    const email = user.email;
+                    const uid = user.uid;
+                    let initials = 'G';
+                    if(displayName) { initials = displayName.split(' ').map(n => n[0]).join('').substring(0,2).toUpperCase(); } 
+                    else if (!user.isAnonymous && email) { initials = email.substring(0, 2).toUpperCase(); }
+                    
+                    welcomeMessage.textContent = displayName ? `Welcome, Rohith!` : `Welcome, Reporter!`;
+                    userAvatarText.textContent = initials;
+                    profileAvatarText.textContent = initials;
+                    profileName.textContent = displayName || (user.isAnonymous ? 'Anonymous Reporter' : 'User');
+                    profileEmail.textContent = email || 'No email provided';
+                    profileUid.textContent = uid;
+                    profileAuthStatus.textContent = user.isAnonymous ? 'Anonymous User' : 'Email & Password';
+
+                    if (!isAppInitialized) {
+                        initializeAppLogic();
+                        isAppInitialized = true;
+                    }
+                } else {
+                    appContainer.classList.add('hidden');
+                    authContainer.classList.remove('hidden');
+                    loginFormContainer.classList.remove('hidden');
+                    registerFormContainer.classList.add('hidden');
+                    isAppInitialized = false;
+                    if (myReportsUnsubscribe) myReportsUnsubscribe();
+                    if (verifiedReportsUnsubscribe) verifiedReportsUnsubscribe();
+                }
+            });
+        }
+        
+        loginForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            loadingOverlay.classList.remove('hidden');
+            const email = document.getElementById('login-email').value;
+            const password = document.getElementById('login-password').value;
+            try {
+                await signInWithEmailAndPassword(auth, email, password);
+                loginError.classList.add('hidden');
+            } catch (error) {
+                loginError.textContent = "Invalid email or password.";
+                loginError.classList.remove('hidden');
+            } finally {
+                loadingOverlay.classList.add('hidden');
+            }
+        });
+
+        registerForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            loadingOverlay.classList.remove('hidden');
+            const name = document.getElementById('register-name').value;
+            const email = document.getElementById('register-email').value;
+            const password = document.getElementById('register-password').value;
+            const errorEl = document.getElementById('register-error');
+            try {
+                const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+                await updateProfile(userCredential.user, { displayName: name });
+                await setDoc(doc(db, "users", userCredential.user.uid), { uid: userCredential.user.uid, displayName: name, email: email, trustScore: 10, createdAt: serverTimestamp() });
+                errorEl.classList.add('hidden');
+            } catch (error) {
+                errorEl.textContent = error.message;
+                errorEl.classList.remove('hidden');
+            } finally {
+                 loadingOverlay.classList.add('hidden');
+            }
+        });
+
+        anonymousLoginBtn.addEventListener('click', async () => {
+            loadingOverlay.classList.remove('hidden');
+            try { await signInAnonymously(auth); } 
+            catch (error) { console.error("Anonymous authentication failed:", error); alert("Could not sign in anonymously."); } 
+            finally { loadingOverlay.classList.add('hidden'); }
+        });
+
+        logoutBtn.addEventListener('click', () => signOut(auth));
+
+        function initializeAppLogic() {
+            // --- Camera Capture Logic ---
+            const captureBtn = document.getElementById('capture-photo-btn');
+            const cameraModal = document.getElementById('camera-modal');
+            const cameraVideo = document.getElementById('camera-video');
+            const cameraCanvas = document.getElementById('camera-canvas');
+            const takePhotoBtn = document.getElementById('take-photo-btn');
+            const closeCameraBtn = document.getElementById('close-camera-btn');
+            let cameraStream = null;
+            if (captureBtn) {
+                captureBtn.onclick = async function() {
+                    cameraModal.style.display = 'block';
+                    document.getElementById('modal-backdrop').style.display = 'block';
+                    try {
+                        cameraStream = await navigator.mediaDevices.getUserMedia({ video: true });
+                        cameraVideo.srcObject = cameraStream;
+                    } catch (e) {
+                        alert('Could not access camera.');
+                        cameraModal.style.display = 'none';
+                        document.getElementById('modal-backdrop').style.display = 'none';
+                    }
+                };
+            }
+            if (closeCameraBtn) {
+                closeCameraBtn.onclick = function() {
+                    cameraModal.style.display = 'none';
+                    document.getElementById('modal-backdrop').style.display = 'none';
+                    if (cameraStream) {
+                        cameraStream.getTracks().forEach(track => track.stop());
+                        cameraStream = null;
+                    }
+                };
+            }
+            if (takePhotoBtn) {
+                takePhotoBtn.onclick = function() {
+                    cameraCanvas.getContext('2d').drawImage(cameraVideo, 0, 0, cameraCanvas.width, cameraCanvas.height);
+                    cameraCanvas.toBlob(blob => {
+                        // Create a File object from the blob
+                        const file = new File([blob], 'captured_photo.png', { type: 'image/png' });
+                        // Set this file as the file input's file
+                        const dataTransfer = new DataTransfer();
+                        dataTransfer.items.add(file);
+                        document.getElementById('file-upload').files = dataTransfer.files;
+                        document.getElementById('file-upload-status').textContent = file.name;
+                    }, 'image/png');
+                    cameraModal.style.display = 'none';
+                    document.getElementById('modal-backdrop').style.display = 'none';
+                    if (cameraStream) {
+                        cameraStream.getTracks().forEach(track => track.stop());
+                        cameraStream = null;
+                    }
+                };
+            }
+            const backdrop = document.getElementById('modal-backdrop');
+            window.openModal = (modalId) => { document.getElementById(modalId).style.display = 'block'; backdrop.style.display = 'block'; };
+            window.closeModal = (modalId) => { document.getElementById(modalId).style.display = 'none'; backdrop.style.display = 'none'; };
+            backdrop.addEventListener('click', () => document.querySelectorAll('.modal').forEach(m => { if (m.style.display === 'block') closeModal(m.id); }));
+            document.getElementById('menu-button').addEventListener('click', () => document.getElementById('sidebar').classList.toggle('-translate-x-full'));
+            
+            // View switching logic
+            document.querySelectorAll('.nav-link').forEach(link => {
+                link.addEventListener('click', e => {
+                    e.preventDefault();
+                    document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('bg-incois-blue-900'));
+                    link.classList.add('bg-incois-blue-900');
+
+                    const viewId = link.dataset.view + '-view';
+                    document.querySelectorAll('.view-content').forEach(v => v.classList.add('hidden'));
+                    document.getElementById(viewId).classList.remove('hidden');
+                    
+                    headerTitle.textContent = link.querySelector('span').textContent;
+                    
+                    if (viewId === 'social-view') {
+                        fetchAndRenderSocialFeed();
+                    }
+                });
+            });
+
+
+            // Responsive map container height
+            function setMapHeight() {
+                const mapDiv = document.getElementById('map');
+                if (!mapDiv) return;
+                if (window.innerWidth < 768) {
+                    mapDiv.style.height = (window.innerHeight * 0.4) + 'px';
+                } else {
+                    mapDiv.style.height = '400px';
+                }
+            }
+            window.addEventListener('resize', setMapHeight);
+            setTimeout(setMapHeight, 100);
+
+            const map = L.map('map').setView([15.5, 80.0], 5);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
+            const reportMarkers = L.layerGroup().addTo(map);
+            const eventColors = { 'Tsunami': 'red', 'High Waves': 'blue', 'Storm Surge': 'yellow', 'Coastal Flooding': 'purple', 'Default': 'gray' };
+            let allVerifiedReports = [];
+            
+            async function fetchAndRenderSocialFeed() {
+                const container = document.getElementById('social-feed-container');
+                container.innerHTML = `<div class="text-center p-4"><i data-lucide="loader-2" class="animate-spin h-8 w-8 text-incois-blue-700 mx-auto"></i><p class="mt-2 text-sm text-gray-500">Fetching live data...</p></div>`;
+                lucide.createIcons();
+
+                const apiKey = 'a70f40185f194b1fb142d51f51240178';
+                const keywords = 'tsunami OR cyclone OR "storm surge" OR "coastal flooding" OR hurricane OR typhoon';
+                const apiUrl = `https://newsapi.org/v2/everything?q=${encodeURIComponent(keywords)}&language=en&sortBy=publishedAt&pageSize=50&apiKey=${apiKey}`;
+
+                try {
+                    const response = await fetch(apiUrl);
+                    if (!response.ok) throw new Error(`API request failed: ${response.statusText}`);
+                    const data = await response.json();
+                    
+                    container.innerHTML = '';
+                    if (data.articles && data.articles.length > 0) {
+                        data.articles.forEach(article => {
+                            if (!article.title || article.title === '[Removed]') return;
+                            const postEl = document.createElement('div');
+                            postEl.className = 'p-3 rounded-md border border-slate-200 bg-slate-50';
+                            const postDate = new Date(article.publishedAt);
+                            const timeAgo = Math.round((new Date() - postDate) / (1000 * 60 * 60));
+                            postEl.innerHTML = `
+                                <div class="flex items-center justify-between text-xs text-gray-500 mb-1">
+                                    <span class="font-semibold truncate pr-2">${article.source.name}</span>
+                                    <span class="flex-shrink-0">${timeAgo > 0 ? `${timeAgo}h ago` : 'Just now'}</span>
+                                </div>
+                                <p class="text-sm text-gray-800 font-medium">${article.title}</p>
+                                <a href="${article.url}" target="_blank" rel="noopener noreferrer" class="text-xs text-incois-blue-600 hover:underline">Read More</a>
+                            `;
+                            container.appendChild(postEl);
+                        });
+                    } else {
+                        container.innerHTML = '<p class="text-sm text-gray-500">No recent news updates found.</p>';
+                    }
+                } catch (error) {
+                    console.error("Error fetching news:", error);
+                    container.innerHTML = '<p class="text-sm text-red-500">Failed to fetch live news data.</p>';
+                }
+            }
+
+            // This function is no longer needed as a modal opener, but kept for potential future use.
+            // The main call is now handled by the navigation logic.
+            window.openSocialFeedModal = () => {
+                // This function is kept for legacy calls but the primary way to open is via the sidebar nav link.
+                const socialNavLink = document.querySelector('.nav-link[data-view="social"]');
+                if(socialNavLink) socialNavLink.click();
+            };
+
+            // Real-time hazard map update (futuristic): highlight marker on click
+            function renderReports(reports) {
+                reportMarkers.clearLayers();
+                const liveFeedContainer = document.getElementById('live-feed-container');
+                if (!reports || reports.length === 0) { liveFeedContainer.innerHTML = '<p class="text-sm text-gray-500">No verified reports match filters.</p>'; return; }
+                liveFeedContainer.innerHTML = '';
+                let lastHighlighted = null;
+                // Ensure each report has an id (from Firestore doc id)
+                reports.forEach(report => {
+                    const reportId = report.id || report.$id;
+                    if (!reportId) return;
+                    const color = eventColors[report.eventType] || eventColors['Default'];
+                    const marker = L.circleMarker([report.latitude, report.longitude], { radius: 8, fillColor: color, color: "#000", weight: 1, opacity: 1, fillOpacity: 0.8 }).addTo(reportMarkers);
+                    marker.bindPopup(`<b>${report.eventType}</b><br>${report.locationName}<br><small>${report.timestamp.toDate().toLocaleString()}</small>`);
+                    const feedItem = document.createElement('div');
+                    feedItem.className = 'flex items-start cursor-pointer hover:bg-slate-50 p-1 rounded-md';
+                    feedItem.innerHTML = `<div class="w-3 h-3 mt-1.5 rounded-full bg-${color}-500 mr-3 flex-shrink-0 border border-${color}-700"></div><div><p class="font-semibold text-sm">${report.eventType}</p><p class="text-xs text-gray-600">${report.locationName}</p><p class="text-xs text-gray-400">${report.timestamp.toDate().toLocaleTimeString()}</p></div>`;
+                    feedItem.addEventListener('click', () => {
+                        map.flyTo([report.latitude, report.longitude], 10, { animate: true, duration: 1.5 });
+                        setTimeout(() => marker.openPopup(), 500);
+                    });
+                    liveFeedContainer.appendChild(feedItem);
+                });
+            }
+
+            // Show report details below the map
+            function showReportDetailsPanel(report) {
+                const panel = document.getElementById('report-details-panel');
+                if (!panel) return;
+                let mediaHtml = '';
+                if (report.mediaUrl) {
+                    if (report.mediaUrl.match(/\.(jpg|jpeg|png|gif)$/i)) {
+                        mediaHtml = `<img src="${report.mediaUrl}" alt="Report Media" class="max-w-xs rounded shadow my-2" />`;
+                    } else if (report.mediaUrl.match(/\.(mp4|webm|ogg)$/i)) {
+                        mediaHtml = `<video src="${report.mediaUrl}" controls class="max-w-xs rounded shadow my-2"></video>`;
+                    } else {
+                        mediaHtml = `<a href="${report.mediaUrl}" target="_blank" class="text-incois-blue-600 hover:underline">View Uploaded Media</a>`;
+                    }
+                }
+                panel.innerHTML = `
+                    <div class="flex flex-col md:flex-row gap-4">
+                        <div class="flex-1">
+                            <h3 class="text-lg font-bold text-gray-800 mb-2">${report.eventType}</h3>
+                            <div class="text-sm text-gray-600 mb-1"><strong>Location:</strong> ${report.locationName}</div>
+                            <div class="text-sm text-gray-600 mb-1"><strong>Date/Time:</strong> ${report.timestamp.toDate().toLocaleString()}</div>
+                            <div class="text-sm text-gray-600 mb-1"><strong>Description:</strong> ${report.description || 'N/A'}</div>
+                        </div>
+                        <div class="flex-shrink-0">${mediaHtml}</div>
+                    </div>
+                `;
+                panel.classList.remove('hidden');
+            }
+
+            function listenForVerifiedReports() {
+                 if (verifiedReportsUnsubscribe) verifiedReportsUnsubscribe();
+                const q = query(collection(db, "reports"), where("verified", "==", true));
+                // Attach Firestore doc ID to each report for upvote and display
+                verifiedReportsUnsubscribe = onSnapshot(q, (snapshot) => {
+                    allVerifiedReports = snapshot.docs.map(docSnap => ({ ...docSnap.data(), id: docSnap.id }));
+                    applyFilters();
+                });
+            }
+
+            window.deleteReportById = async function(reportId) {
+                if (!confirm('Are you sure you want to delete this report? This action cannot be undone.')) return;
+                try {
+                    await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js').then(({ deleteDoc, doc }) =>
+                        deleteDoc(doc(db, "reports", reportId))
+                    );
+                    const successMsg = document.createElement('div');
+                    successMsg.className = 'fixed top-5 right-5 bg-green-500 text-white py-2 px-4 rounded-lg shadow-lg';
+                    successMsg.innerText = 'Report deleted!';
+                    document.body.appendChild(successMsg);
+                    setTimeout(() => successMsg.remove(), 3000);
+                } catch (error) {
+                    alert('Failed to delete report.');
+                }
+            }
+
+            function renderMyReportsTable(reports) {
+                const tableBody = document.getElementById('my-reports-table-body');
+                tableBody.innerHTML = '';
+                const statusColors = { 'Pending Review': 'yellow', 'Verified': 'green', 'Rejected': 'red' };
+                if (reports.length === 0) { tableBody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-gray-500">No reports submitted.</td></tr>'; return; }
+                reports.forEach(report => {
+                    const statusColor = statusColors[report.status] || 'gray';
+                    // Add a delete button for each report (only for user's own reports)
+                    tableBody.innerHTML += `<tr>
+                        <td class="px-4 py-4 text-sm font-medium">${report.eventType}</td>
+                        <td class="px-4 py-4 text-sm">${report.locationName}</td>
+                        <td class="px-4 py-4 text-sm">${report.timestamp.toDate().toLocaleDateString()}</td>
+                        <td class="px-4 py-4 text-sm"><span class="px-2 inline-flex text-xs font-semibold rounded-full bg-${statusColor}-100 text-${statusColor}-800">${report.status}</span></td>
+                        <td class="px-4 py-4 text-sm">
+                            <button class="bg-red-500 hover:bg-red-600 text-white rounded px-2 py-1 text-xs font-semibold" title="Delete report" onclick="deleteReportById('${report.id || report.$id || ''}')">Delete</button>
+                        </td>
+                    </tr>`;
+                });
+            }
+
+            window.openMyReportsModal = () => {
+                openModal('myReportsModal');
+                if (myReportsUnsubscribe) myReportsUnsubscribe();
+                const q = query(collection(db, "reports"), where("userId", "==", auth.currentUser.uid));
+                myReportsUnsubscribe = onSnapshot(q, (snapshot) => {
+                    // Attach Firestore doc ID to each report for deletion
+                    const reportsWithId = snapshot.docs.map(docSnap => ({ ...docSnap.data(), id: docSnap.id }));
+                    renderMyReportsTable(reportsWithId);
+                });
+            };
+            window.closeMyReportsModal = () => { if (myReportsUnsubscribe) { myReportsUnsubscribe(); myReportsUnsubscribe = null; } closeModal('myReportsModal'); };
+
+            function applyFilters() {
+                const eventType = document.getElementById('event-type-filter').value;
+                const dateFilter = document.getElementById('date-range-filter').value;
+                let filteredReports = allVerifiedReports.filter(report => (eventType === 'All' || report.eventType === eventType) && (!dateFilter || report.timestamp.toDate() >= new Date(dateFilter)));
+                renderReports(filteredReports);
+            }
+            document.getElementById('apply-filters-btn').addEventListener('click', applyFilters);
+            
+            document.getElementById('geolocate-btn').addEventListener('click', () => {
+                if (navigator.geolocation) {
+                    navigator.geolocation.getCurrentPosition(pos => {
+                        currentPosition = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                        document.getElementById('location').value = `Location: (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})`;
+                    }, () => alert('Unable to retrieve your location.'));
+                } else alert('Geolocation is not supported.');
+            });
+            
+            const fileUploadInput = document.getElementById('file-upload');
+            const fileUploadStatus = document.getElementById('file-upload-status');
+            fileUploadInput.addEventListener('change', () => { fileUploadStatus.textContent = fileUploadInput.files[0] ? fileUploadInput.files[0].name : 'PNG, JPG, MP4 up to 10MB'; });
+
+            document.getElementById('reportForm').addEventListener('submit', async function(e) {
+                e.preventDefault();
+                if (!currentPosition) { alert("Please capture your location."); return; }
+                const file = fileUploadInput.files[0];
+                if (!file) {
+                    alert("Please upload a photo or video. Media is required.");
+                    return;
+                }
+                const submitBtn = document.getElementById('submit-report-btn');
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = `<i data-lucide=\"loader-2\" class=\"animate-spin mr-2 h-4 w-4\"></i>Submitting...`;
+                lucide.createIcons();
+                let mediaUrl = null;
+                try {
+                    fileUploadStatus.textContent = `Uploading ${file.name}...`;
+                    // Upload to Appwrite Storage (bucket: reports)
+                    const response = await appwriteStorage.createFile(APPWRITE_BUCKET_ID, ID.unique(), file);
+                    // Get public URL
+                    mediaUrl = `${APPWRITE_ENDPOINT}/storage/buckets/${APPWRITE_BUCKET_ID}/files/${response.$id}/view?project=${APPWRITE_PROJECT_ID}`;
+                    fileUploadStatus.textContent = file.name;
+
+                    // --- AI Hazard Type Suggestion (Futuristic Feature) ---
+                    let aiSuggestedType = null;
+                    const desc = document.getElementById('description').value;
+                    if (desc && desc.length > 10) {
+                        // Simulate AI suggestion (replace with real API for production)
+                        if (desc.toLowerCase().includes('wave')) aiSuggestedType = 'High Waves';
+                        else if (desc.toLowerCase().includes('flood')) aiSuggestedType = 'Coastal Flooding';
+                        else if (desc.toLowerCase().includes('storm')) aiSuggestedType = 'Storm Surge';
+                        else if (desc.toLowerCase().includes('tsunami')) aiSuggestedType = 'Tsunami';
+                        else aiSuggestedType = null;
+                    }
+
+                    const eventTypeInput = document.getElementById('report-event-type');
+                    if (aiSuggestedType && eventTypeInput.value !== aiSuggestedType) {
+                        if (confirm(`AI suggests this event is likely: ${aiSuggestedType}. Use this type?`)) {
+                            eventTypeInput.value = aiSuggestedType;
+                        }
+                    }
+
+                    const reportData = { eventType: eventTypeInput.value, locationName: document.getElementById('location').value, latitude: currentPosition.lat, longitude: currentPosition.lng, description: desc, mediaUrl: mediaUrl, timestamp: serverTimestamp(), userId: auth.currentUser.uid, userDisplayName: auth.currentUser.displayName || "Anonymous", status: "Pending Review", verified: false };
+                    await addDoc(collection(db, "reports"), reportData);
+
+                    closeModal('reportModal');
+                    const successMsg = document.createElement('div');
+                    successMsg.className = 'fixed top-5 right-5 bg-green-500 text-white py-2 px-4 rounded-lg shadow-lg';
+                    successMsg.innerText = 'Report submitted for review!';
+                    document.body.appendChild(successMsg);
+                    setTimeout(() => successMsg.remove(), 4000);
+                    this.reset();
+                    currentPosition = null;
+                    fileUploadStatus.textContent = 'PNG, JPG, MP4 up to 10MB';
+                } catch (error) { console.error("Error submitting report:", error); alert("Failed to submit report."); } 
+                finally {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = `<i data-lucide=\"send\" class=\"mr-2 h-4 w-4\"></i>Submit`;
+                    lucide.createIcons();
+                }
+            });
+            
+            // --- Voice to Text & Translate for Description ---
+            const voiceBtn = document.getElementById('voice-desc-btn');
+            const pauseBtn = document.getElementById('pause-desc-btn');
+            const descTextarea = document.getElementById('description');
+            const voiceStatus = document.getElementById('voice-desc-status');
+            let recognition, isRecording = false, isPaused = false, interimTranscript = '';
+            if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+                const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                recognition = new SpeechRecognition();
+                recognition.continuous = true;
+                recognition.interimResults = true;
+                recognition.lang = '';
+                voiceBtn.onclick = function() {
+                    if (isRecording) return;
+                    recognition.lang = '';
+                    voiceStatus.textContent = 'Listening...';
+                    recognition.start();
+                    isRecording = true;
+                    isPaused = false;
+                    pauseBtn.style.display = '';
+                    document.getElementById('pause-icon').style.display = '';
+                    document.getElementById('resume-icon').style.display = 'none';
+                };
+                pauseBtn.onclick = function() {
+                    if (!isRecording) return;
+                    if (!isPaused) {
+                        recognition.stop();
+                        isPaused = true;
+                        voiceStatus.textContent = 'Paused.';
+                        document.getElementById('pause-icon').style.display = 'none';
+                        document.getElementById('resume-icon').style.display = '';
+                    } else {
+                        recognition.start();
+                        isPaused = false;
+                        voiceStatus.textContent = 'Listening...';
+                        document.getElementById('pause-icon').style.display = '';
+                        document.getElementById('resume-icon').style.display = 'none';
+                    }
+                };
+                recognition.onresult = function(event) {
+                    let interim = '';
+                    let final = '';
+                    for (let i = event.resultIndex; i < event.results.length; ++i) {
+                        if (event.results[i].isFinal) {
+                            final += event.results[i][0].transcript + ' ';
+                        } else {
+                            interim += event.results[i][0].transcript;
+                        }
+                    }
+                    if (interim) {
+                        descTextarea.value = interimTranscript + interim;
+                        voiceStatus.textContent = 'Listening... (live)';
+                    }
+                    if (final) {
+                        voiceStatus.textContent = 'Translating...';
+                        // Google Translate API (free endpoint, for demo only)
+                        fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=t&q=${encodeURIComponent(final)}`)
+                            .then(res => res.json())
+                            .then(data => {
+                                const translated = data[0].map(x => x[0]).join(' ');
+                                descTextarea.value = translated;
+                                interimTranscript = translated + ' ';
+                                voiceStatus.textContent = 'Transcribed & translated to English.';
+                            })
+                            .catch(() => {
+                                descTextarea.value = final;
+                                interimTranscript = final + ' ';
+                                voiceStatus.textContent = 'Could not translate. Showing original.';
+                            });
+                    }
+                };
+                recognition.onend = function() {
+                    if (!isPaused) {
+                        isRecording = false;
+                        pauseBtn.style.display = 'none';
+                        document.getElementById('pause-icon').style.display = '';
+                        document.getElementById('resume-icon').style.display = 'none';
+                        voiceStatus.textContent = 'Stopped.';
+                        interimTranscript = '';
+                    }
+                };
+                recognition.onerror = function(e) {
+                    isRecording = false;
+                    pauseBtn.style.display = 'none';
+                    voiceStatus.textContent = 'Voice input error.';
+                    interimTranscript = '';
+                };
+            } else {
+                voiceBtn.disabled = true;
+                pauseBtn.disabled = true;
+                voiceStatus.textContent = 'Voice input not supported in this browser.';
+            }
+
+            listenForVerifiedReports();
+        }
+        lucide.createIcons();
+    </script>
+</body>
+</html>
+

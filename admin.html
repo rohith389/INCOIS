@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>INCOIS Admin Panel</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        'incois-blue': { '50': '#eff6ff', '100': '#dbeafe', '200': '#bfdbfe', '300': '#93c5fd', '400': '#60a5fa', '500': '#3b82f6', '600': '#2563eb', '700': '#1d4ed8', '800': '#1e40af', '900': '#1e3a8a' },
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+        .modal-backdrop { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0, 0, 0, 0.5); z-index: 40; animation: fadeIn 0.3s ease-out; }
+        .modal { display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 50; animation: slideUp 0.4s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideUp { from { transform: translate(-50%, -40%); opacity: 0; } to { transform: translate(-50%, -50%); opacity: 1; } }
+        ::-webkit-scrollbar { width: 8px; } ::-webkit-scrollbar-track { background: #f1f5f9; } ::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 10px; } ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+        .leaflet-pane { z-index: 1; } .leaflet-top, .leaflet-bottom { z-index: 2; }
+    </style>
+</head>
+<body class="bg-slate-100 font-sans">
+
+    <!-- Loading Overlay -->
+    <div id="loading-overlay" class="fixed inset-0 bg-slate-100 flex items-center justify-center z-[60]">
+        <div class="text-center">
+            <i data-lucide="loader-2" class="animate-spin h-12 w-12 text-incois-blue-700 mx-auto"></i>
+            <p class="mt-4 text-lg text-gray-600">Initializing Admin Panel...</p>
+        </div>
+    </div>
+
+    <!-- Auth Container -->
+    <div id="auth-container" class="hidden fixed inset-0 bg-slate-100 flex items-center justify-center z-40">
+        <div id="login-form-container" class="bg-white p-8 rounded-lg shadow-xl w-full max-w-sm">
+            <div class="text-center mb-6">
+                <i data-lucide="shield" class="h-12 w-12 text-incois-blue-700 mx-auto"></i>
+                <h2 class="text-2xl font-bold text-gray-800 mt-4">Admin Panel Login</h2>
+            </div>
+            <form id="login-form">
+                <div class="space-y-4">
+                    <div>
+                        <label for="login-email" class="block text-sm font-medium text-gray-700">Email Address</label>
+                        <input type="email" id="login-email" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-incois-blue-500 focus:border-incois-blue-500">
+                    </div>
+                    <div>
+                        <label for="login-password" class="block text-sm font-medium text-gray-700">Password</label>
+                        <input type="password" id="login-password" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-incois-blue-500 focus:border-incois-blue-500">
+                    </div>
+                     <p id="login-error" class="text-sm text-red-600 hidden"></p>
+                    <button type="submit" class="w-full bg-incois-blue-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-incois-blue-800 transition duration-300 flex items-center justify-center">Sign In</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- App Container -->
+    <div id="app" class="flex h-screen overflow-hidden hidden">
+        <!-- Sidebar -->
+        <aside id="sidebar" class="bg-incois-blue-800 text-white w-64 space-y-6 py-7 px-2">
+            <a href="#" class="text-white flex items-center space-x-2 px-4">
+                <i data-lucide="shield-check" class="h-8 w-8"></i>
+                <span class="text-2xl font-extrabold">Admin Panel</span>
+            </a>
+
+            <nav>
+                <a href="#" class="nav-link flex items-center space-x-3 bg-incois-blue-900 text-white py-2.5 px-4 rounded-lg" data-view="dashboard">
+                    <i data-lucide="layout-dashboard"></i><span>Dashboard</span>
+                </a>
+                <a href="#" class="nav-link flex items-center space-x-3 hover:bg-incois-blue-700 py-2.5 px-4 rounded-lg mt-2" data-view="reports">
+                    <i data-lucide="file-clock"></i><span>Reports Queue</span>
+                </a>
+                 <a href="#" class="nav-link flex items-center space-x-3 hover:bg-incois-blue-700 py-2.5 px-4 rounded-lg mt-2" data-view="social">
+                    <i data-lucide="rss"></i><span>Social Feed</span>
+                </a>
+                <a href="#" class="nav-link flex items-center space-x-3 hover:bg-incois-blue-700 py-2.5 px-4 rounded-lg mt-2" data-view="users">
+                    <i data-lucide="users"></i><span>Users</span>
+                </a>
+                 <a href="#" class="nav-link flex items-center space-x-3 hover:bg-incois-blue-700 py-2.5 px-4 rounded-lg mt-2" data-view="admins">
+                    <i data-lucide="user-shield"></i><span>Admins</span>
+                </a>
+                <a href="#" id="logout-btn" class="flex items-center space-x-3 hover:bg-incois-blue-700 py-2.5 px-4 rounded-lg mt-2">
+                    <i data-lucide="log-out"></i><span>Logout</span>
+                </a>
+            </nav>
+        </aside>
+
+        <!-- Main content -->
+        <div class="flex-1 flex flex-col overflow-hidden">
+            <header class="bg-white shadow-sm flex items-center justify-between p-4 z-10">
+                <h1 id="header-title" class="text-2xl font-semibold text-gray-800">Dashboard</h1>
+                <div class="flex items-center space-x-4">
+                     <span id="welcome-message" class="text-sm text-gray-600 hidden sm:block">Welcome, Admin!</span>
+                </div>
+            </header>
+
+            <main class="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
+                <!-- Dashboard View -->
+                <div id="dashboard-view" class="view-content">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                        <div class="bg-white p-6 rounded-lg shadow-md flex items-center justify-between">
+                            <div><p class="text-sm font-medium text-gray-500">Pending Reports</p><p id="pending-reports-stat" class="text-3xl font-bold text-gray-800">0</p></div>
+                            <div class="bg-yellow-100 p-3 rounded-full"><i data-lucide="file-clock" class="text-yellow-500"></i></div>
+                        </div>
+                         <div class="bg-white p-6 rounded-lg shadow-md flex items-center justify-between">
+                            <div><p class="text-sm font-medium text-gray-500">Verified Reports</p><p id="verified-reports-stat" class="text-3xl font-bold text-gray-800">0</p></div>
+                            <div class="bg-green-100 p-3 rounded-full"><i data-lucide="check-circle-2" class="text-green-500"></i></div>
+                        </div>
+                         <div class="bg-white p-6 rounded-lg shadow-md flex items-center justify-between">
+                            <div><p class="text-sm font-medium text-gray-500">Total Reports</p><p id="total-reports-stat" class="text-3xl font-bold text-gray-800">0</p></div>
+                            <div class="bg-blue-100 p-3 rounded-full"><i data-lucide="files" class="text-blue-500"></i></div>
+                        </div>
+                         <div class="bg-white p-6 rounded-lg shadow-md flex items-center justify-between">
+                            <div><p class="text-sm font-medium text-gray-500">Registered Users</p><p id="total-users-stat" class="text-3xl font-bold text-gray-800">0</p></div>
+                            <div class="bg-indigo-100 p-3 rounded-full"><i data-lucide="users" class="text-indigo-500"></i></div>
+                        </div>
+                    </div>
+                    <div class="mt-6 bg-white p-4 rounded-lg shadow-md h-[60vh] relative">
+                         <div id="admin-map" class="w-full h-full rounded-md z-0"></div>
+                         <div class="absolute top-6 right-6 bg-white/80 backdrop-blur-sm p-3 rounded-lg shadow-lg z-[2]">
+                            <h3 class="font-bold text-sm mb-2 text-gray-700">Map Legend</h3>
+                            <div class="space-y-2">
+                                <div class="flex items-center"><div class="w-3 h-3 rounded-full bg-yellow-400 mr-2 border border-yellow-600"></div><span class="text-xs">Pending</span></div>
+                                <div class="flex items-center"><div class="w-3 h-3 rounded-full bg-green-500 mr-2 border border-green-700"></div><span class="text-xs">Verified</span></div>
+                                <div class="flex items-center"><div class="w-3 h-3 rounded-full bg-red-500 mr-2 border border-red-700"></div><span class="text-xs">Rejected</span></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Reports Queue View -->
+                <div id="reports-view" class="view-content hidden">
+                    <div class="bg-white p-6 rounded-lg shadow-md">
+                        <table class="min-w-full divide-y divide-gray-200"><thead class="bg-gray-50"><tr><th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Event</th><th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Submitted By</th><th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Date</th><th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th></tr></thead><tbody id="reports-queue-table-body" class="bg-white divide-y divide-gray-200"></tbody></table>
+                    </div>
+                </div>
+                
+                 <!-- Social Feed View -->
+                <div id="social-view" class="view-content hidden">
+                    <div class="bg-white p-6 rounded-lg shadow-md">
+                        <h2 class="text-xl font-bold text-gray-800 mb-4 flex items-center"><i data-lucide="rss" class="mr-2 text-orange-500"></i> Social Media & News</h2>
+                        <div id="social-feed-container" class="space-y-3 pr-2 h-[75vh] overflow-y-auto">
+                            <!-- Social media posts will be dynamically inserted here -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Users View -->
+                <div id="users-view" class="view-content hidden">
+                    <div class="bg-white p-6 rounded-lg shadow-md">
+                        <table class="min-w-full divide-y divide-gray-200">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Name</th>
+                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Email</th>
+                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Trust Score</th>
+                                    <th class="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase">Total Reports</th>
+                                    <th class="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase">Verified</th>
+                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="users-table-body" class="bg-white divide-y divide-gray-200"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Admins View -->
+                 <div id="admins-view" class="view-content hidden">
+                    <div class="bg-white p-6 rounded-lg shadow-md mb-6">
+                        <h2 class="text-xl font-bold text-gray-800 mb-4">Add New Admin</h2>
+                        <form id="add-admin-form" class="flex items-end space-x-4">
+                            <div class="flex-grow">
+                                <label for="admin-email" class="block text-sm font-medium text-gray-700">User's Email</label>
+                                <input type="email" id="admin-email" required placeholder="user@example.com" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-incois-blue-500 focus:border-incois-blue-500">
+                            </div>
+                            <button type="submit" class="bg-incois-blue-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-incois-blue-800">Make Admin</button>
+                        </form>
+                         <p id="add-admin-status" class="text-sm mt-2"></p>
+                    </div>
+                    <div class="bg-white p-6 rounded-lg shadow-md">
+                        <h2 class="text-xl font-bold text-gray-800 mb-4">Current Admins</h2>
+                        <table class="min-w-full divide-y divide-gray-200"><thead class="bg-gray-50"><tr><th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Name</th><th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Email</th></tr></thead><tbody id="admins-table-body" class="bg-white divide-y divide-gray-200"></tbody></table>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+    
+    <!-- Modal Backdrop -->
+    <div id="modal-backdrop" class="modal-backdrop"></div>
+    
+    <!-- Report Review Modal -->
+    <div id="reviewModal" class="modal w-11/12 md:w-2/3 lg:w-1/2 bg-white rounded-lg shadow-xl"><div class="p-6"><h2 class="text-2xl font-bold text-gray-800 mb-4">Review Report</h2><div id="review-modal-content" class="space-y-4 max-h-[70vh] overflow-y-auto"></div></div></div>
+
+    <!-- Confirmation Modal for Rejection -->
+    <div id="confirmRejectModal" class="modal w-11/12 md:max-w-md bg-white rounded-lg shadow-xl p-6"><h3 class="text-lg font-bold text-gray-900">Confirm Rejection</h3><p class="mt-2 text-sm text-gray-600">Do you want to penalize the user by decreasing their trust score for this false report?</p><div class="mt-6 flex justify-end space-x-3"><button id="reject-no-penalty" class="bg-gray-200 text-gray-800 font-bold py-2 px-4 rounded-lg hover:bg-gray-300">Reject without Penalty</button><button id="reject-with-penalty" class="bg-red-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-red-700">Reject & Penalize</button></div></div>
+
+    <!-- Manage User Modal -->
+    <div id="manageUserModal" class="modal w-11/12 md:max-w-lg bg-white rounded-lg shadow-xl p-6">
+        <h3 class="text-xl font-bold text-gray-900 mb-4">Manage User</h3>
+        <div id="manage-user-content" class="space-y-4"></div>
+        <div class="mt-6 flex justify-end space-x-3">
+            <button type="button" onclick="closeModal('manageUserModal')" class="bg-gray-200 text-gray-800 font-bold py-2 px-4 rounded-lg hover:bg-gray-300">Cancel</button>
+            <button id="save-user-changes" class="bg-incois-blue-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-incois-blue-800">Save Changes</button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, query, where, onSnapshot, doc, updateDoc, getDoc, increment, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        // Import Appwrite SDK
+        import { Client, Storage } from "https://cdn.jsdelivr.net/npm/appwrite@13.0.0/+esm";
+
+        // This is the email of the first admin. Ensure this user exists in Firebase Auth & has a document in the 'users' collection with role: 'admin'
+        const FIRST_ADMIN_EMAIL = "admin@incois.gov";
+
+        // DOM Elements
+        const loadingOverlay = document.getElementById('loading-overlay');
+        const authContainer = document.getElementById('auth-container');
+        const appContainer = document.getElementById('app');
+        const loginForm = document.getElementById('login-form');
+        const logoutBtn = document.getElementById('logout-btn');
+        const headerTitle = document.getElementById('header-title');
+
+        // FIREBASE SETUP
+        const firebaseConfig = {
+          apiKey: "AIzaSyDvJi9RfAY30si_nH_Cs_ca0J8WzZRNfY8",
+          authDomain: "sih22-2d9d5.firebaseapp.com",
+          projectId: "sih22-2d9d5",
+          storageBucket: "sih22-2d9d5.appspot.com",
+          messagingSenderId: "981366574909",
+          appId: "1:981366574909:web:eaea0298ed9e4fc72a3f54"
+        };
+        
+        let app_firebase, auth, db;
+        try {
+            app_firebase = initializeApp(firebaseConfig, "admin-app"); // Use a unique name for the admin app instance
+            auth = getAuth(app_firebase);
+            db = getFirestore(app_firebase);
+        } catch (e) {
+            console.error("Firebase admin init failed", e);
+            loadingOverlay.innerHTML = `Firebase initialization failed. Check console.`;
+        }
+
+        let isAppInitialized = false;
+        let activeReport = null;
+        let activeUser = null; 
+        let adminMap;
+        let allUsers = [], allReports = [];
+
+        // --- AUTHENTICATION ---
+        onAuthStateChanged(auth, async user => {
+            loadingOverlay.classList.add('hidden');
+            if (user) {
+                const userDocRef = doc(db, "users", user.uid);
+                const userDoc = await getDoc(userDocRef);
+                
+                // Security Check: User must have 'role: admin' in their Firestore document.
+                // A fallback for the very first admin email is included for initial setup.
+                if ((userDoc.exists() && userDoc.data().role === 'admin') || user.email === FIRST_ADMIN_EMAIL) {
+                    authContainer.classList.add('hidden');
+                    appContainer.classList.remove('hidden');
+                    if (!isAppInitialized) {
+                        initializeAppLogic();
+                        isAppInitialized = true;
+                    }
+                } else {
+                    alert("Access Denied. You do not have admin privileges.");
+                    signOut(auth);
+                }
+            } else {
+                authContainer.classList.remove('hidden');
+                appContainer.classList.add('hidden');
+                isAppInitialized = false;
+            }
+        });
+
+        loginForm.addEventListener('submit', async e => {
+            e.preventDefault();
+            loadingOverlay.classList.remove('hidden');
+            const email = document.getElementById('login-email').value;
+            const password = document.getElementById('login-password').value;
+            const errorEl = document.getElementById('login-error');
+            try {
+                await signInWithEmailAndPassword(auth, email, password);
+                errorEl.classList.add('hidden');
+            } catch (error) {
+                errorEl.textContent = "Invalid email or password.";
+                errorEl.classList.remove('hidden');
+            } finally {
+                loadingOverlay.classList.add('hidden');
+            }
+        });
+
+        logoutBtn.addEventListener('click', () => signOut(auth));
+
+        // --- APP LOGIC ---
+        function initializeAppLogic() {
+            window.openModal = (modalId) => { document.getElementById(modalId).style.display = 'block'; document.getElementById('modal-backdrop').style.display = 'block'; };
+            window.closeModal = (modalId) => { document.getElementById(modalId).style.display = 'none'; document.getElementById('modal-backdrop').style.display = 'none'; };
+            document.getElementById('modal-backdrop').addEventListener('click', () => document.querySelectorAll('.modal').forEach(m => closeModal(m.id)));
+
+            // Navigation
+            document.querySelectorAll('.nav-link').forEach(link => {
+                link.addEventListener('click', e => {
+                    e.preventDefault();
+                    document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('bg-incois-blue-900'));
+                    link.classList.add('bg-incois-blue-900');
+                    const viewId = link.dataset.view + '-view';
+                    document.querySelectorAll('.view-content').forEach(v => v.classList.add('hidden'));
+                    document.getElementById(viewId).classList.remove('hidden');
+                    headerTitle.textContent = link.querySelector('span').textContent;
+                    
+                    if (viewId === 'social-view') {
+                        fetchAndRenderSocialFeed();
+                    }
+                });
+            });
+
+            // Init Map and Data Listeners
+            initAdminMap();
+            setupDashboardListeners();
+            setupReportsQueueListener();
+            setupUsersListener();
+            setupAdminsListener();
+
+            // Modal Action Listeners
+            document.getElementById('reject-no-penalty').addEventListener('click', () => handleReportAction(false, false));
+            document.getElementById('reject-with-penalty').addEventListener('click', () => handleReportAction(false, true));
+            document.getElementById('save-user-changes').addEventListener('click', handleUserUpdate);
+            document.getElementById('add-admin-form').addEventListener('submit', handleAddAdmin);
+        }
+        
+        function initAdminMap() {
+             adminMap = L.map('admin-map').setView([15.5, 80.0], 5);
+             L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(adminMap);
+        }
+        
+        async function fetchAndRenderSocialFeed() {
+            const container = document.getElementById('social-feed-container');
+            container.innerHTML = `<div class="text-center p-4"><i data-lucide="loader-2" class="animate-spin h-8 w-8 text-incois-blue-700 mx-auto"></i><p class="mt-2 text-sm text-gray-500">Fetching live news...</p></div>`;
+            lucide.createIcons();
+
+            const newsApiKey = 'a70f40185f194b1fb142d51f51240178';
+            const keywords = 'tsunami OR cyclone OR "storm surge" OR "coastal flooding" OR hurricane OR typhoon';
+            const newsApiUrl = `https://newsapi.org/v2/everything?q=${encodeURIComponent(keywords)}&language=en&sortBy=publishedAt&pageSize=50&apiKey=${newsApiKey}`;
+            
+            try {
+                // 1. Fetch raw news from NewsAPI
+                const newsResponse = await fetch(newsApiUrl);
+                if (!newsResponse.ok) throw new Error(`NewsAPI request failed: ${newsResponse.statusText}`);
+                const newsData = await newsResponse.json();
+
+                if (!newsData.articles || newsData.articles.length === 0) {
+                    container.innerHTML = '<p class="text-sm text-gray-500">No recent news updates found from the source.</p>';
+                    return;
+                }
+                
+                container.innerHTML = `<div class="text-center p-4"><i data-lucide="filter" class="animate-pulse h-8 w-8 text-incois-blue-700 mx-auto"></i><p class="mt-2 text-sm text-gray-500">Filtering relevant articles with AI...</p></div>`;
+                lucide.createIcons();
+
+                // 2. Prepare data for Gemini API
+                const articlesForFiltering = newsData.articles
+                    .filter(article => article.title && article.title !== '[Removed]')
+                    .map(article => ({
+                        title: article.title,
+                        description: article.description,
+                        url: article.url,
+                        source: article.source.name,
+                        publishedAt: article.publishedAt
+                    }));
+
+                // 3. Call Gemini API to filter
+                const geminiApiKey = ""; // Left empty as per instructions
+                const geminiApiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${geminiApiKey}`;
+
+                const systemPrompt = `You are a disaster management expert for INCOIS. Your task is to filter news headlines. Analyze the provided JSON list of news articles and return ONLY the ones that are directly relevant to immediate, specific, and ongoing ocean-related hazards for the Indian subcontinent, such as tsunamis, cyclones, storm surges, coastal flooding warnings, and severe sea conditions. Exclude articles about past events, general weather forecasts, political news, or hazards in other parts of the world. Return the filtered list as a valid JSON array, keeping the original structure and properties for each article. The list should be sorted with the most recent articles first. If no articles are relevant, return an empty array [].`;
+
+                const payload = {
+                    contents: [{
+                        parts: [{ text: `Filter these news articles:\n ${JSON.stringify(articlesForFiltering)}` }]
+                    }],
+                    systemInstruction: {
+                        parts: [{ text: systemPrompt }]
+                    },
+                    generationConfig: {
+                        responseMimeType: "application/json",
+                        responseSchema: {
+                            type: "ARRAY",
+                            items: {
+                                type: "OBJECT",
+                                properties: {
+                                    title: { type: "STRING" },
+                                    description: { type: "STRING" },
+                                    url: { type: "STRING" },
+                                    source: { type: "STRING" },
+                                    publishedAt: { type: "STRING" },
+                                }
+                            }
+                        }
+                    }
+                };
+
+                const geminiResponse = await fetch(geminiApiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!geminiResponse.ok) throw new Error(`Gemini API request failed: ${geminiResponse.statusText}`);
+                
+                const geminiResult = await geminiResponse.json();
+                const filteredText = geminiResult.candidates?.[0]?.content?.parts?.[0]?.text;
+                const filteredArticles = JSON.parse(filteredText);
+
+
+                // 4. Render the filtered articles
+                container.innerHTML = '';
+                if (filteredArticles && filteredArticles.length > 0) {
+                     filteredArticles.forEach(article => {
+                         if (!article.title) return;
+                        const postEl = document.createElement('div');
+                        postEl.className = 'p-3 rounded-md border border-slate-200 bg-slate-50';
+                        const postDate = new Date(article.publishedAt);
+                        const timeDifference = new Date() - postDate;
+                        const hoursAgo = Math.round(timeDifference / (1000 * 60 * 60));
+                        const daysAgo = Math.round(hoursAgo / 24);
+                        
+                        let timeString;
+                        if (hoursAgo < 1) {
+                            timeString = `${Math.round(timeDifference / (1000 * 60))}m ago`;
+                        } else if (hoursAgo < 24) {
+                            timeString = `${hoursAgo}h ago`;
+                        } else {
+                            timeString = `${daysAgo}d ago`;
+                        }
+
+                        postEl.innerHTML = `
+                            <div class="flex items-center justify-between text-xs text-gray-500 mb-1">
+                                <span class="font-semibold truncate pr-2">${article.source}</span>
+                                <span class="flex-shrink-0">${timeString}</span>
+                            </div>
+                            <p class="text-sm text-gray-800 font-medium">${article.title}</p>
+                            <a href="${article.url}" target="_blank" rel="noopener noreferrer" class="text-xs text-incois-blue-600 hover:underline">Read More</a>
+                        `;
+                        container.appendChild(postEl);
+                    });
+                } else {
+                    container.innerHTML = '<p class="text-sm text-gray-500">No relevant ocean hazard news found at this time.</p>';
+                }
+
+            } catch (error) {
+                console.error("Error in social feed:", error);
+                container.innerHTML = '<p class="text-sm text-red-500">Failed to fetch or process live news data. Please check the console for details.</p>';
+            }
+        }
+
+
+        function setupDashboardListeners() {
+            onSnapshot(query(collection(db, "reports"), where("status", "==", "Pending Review")), s => { document.getElementById('pending-reports-stat').textContent = s.size; });
+            onSnapshot(query(collection(db, "reports"), where("verified", "==", true)), s => { document.getElementById('verified-reports-stat').textContent = s.size; });
+            
+            onSnapshot(collection(db, "reports"), snapshot => {
+                document.getElementById('total-reports-stat').textContent = snapshot.size;
+                allReports = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                renderUsersTable();
+
+                adminMap.eachLayer(layer => { if (!!layer.toGeoJSON) adminMap.removeLayer(layer); });
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(adminMap);
+
+                const statusColors = { 'Pending Review': '#f59e0b', 'Verified': '#22c55e', 'Rejected': '#ef4444' };
+                snapshot.docs.forEach(doc => {
+                    const report = doc.data();
+                    const color = statusColors[report.status] || '#6b7280';
+                    L.circleMarker([report.latitude, report.longitude], { radius: 7, fillColor: color, color: "#000", weight: 1, fillOpacity: 0.8 })
+                        .addTo(adminMap)
+                        .bindPopup(`<b>${report.eventType}</b><br>Status: ${report.status}<br><small>${report.timestamp.toDate().toLocaleString()}</small>`);
+                });
+            });
+            onSnapshot(collection(db, "users"), s => { document.getElementById('total-users-stat').textContent = s.size; });
+        }
+
+        function setupReportsQueueListener() {
+            onSnapshot(query(collection(db, "reports"), where("status", "==", "Pending Review")), snapshot => {
+                const tableBody = document.getElementById('reports-queue-table-body');
+                if (snapshot.empty) { tableBody.innerHTML = '<tr><td colspan="4" class="text-center py-4 text-gray-500">No pending reports.</td></tr>'; return; }
+                tableBody.innerHTML = '';
+                snapshot.docs.forEach(doc => {
+                    const report = { id: doc.id, ...doc.data() };
+                    tableBody.innerHTML += `<tr><td class="px-4 py-4 text-sm font-medium">${report.eventType}</td><td class="px-4 py-4 text-sm">${report.userDisplayName}</td><td class="px-4 py-4 text-sm">${report.timestamp.toDate().toLocaleString()}</td><td class="px-4 py-4 text-sm"><button data-id="${report.id}" class="review-btn bg-incois-blue-600 text-white px-3 py-1 rounded-md hover:bg-incois-blue-700">Review</button></td></tr>`;
+                });
+                document.querySelectorAll('.review-btn').forEach(btn => btn.addEventListener('click', async e => {
+                    const docSnap = await getDoc(doc(db, "reports", e.target.dataset.id));
+                    if(docSnap.exists()) { activeReport = { id: docSnap.id, ...docSnap.data() }; openReviewModal(activeReport); }
+                }));
+            });
+        }
+
+        function setupUsersListener() {
+            onSnapshot(collection(db, "users"), snapshot => {
+                allUsers = snapshot.docs.map(doc => ({ uid: doc.id, ...doc.data() }));
+                renderUsersTable();
+            });
+        }
+
+        function renderUsersTable() {
+            const tableBody = document.getElementById('users-table-body');
+            const nonAdminUsers = allUsers.filter(user => user.role !== 'admin');
+
+            if (nonAdminUsers.length === 0) {
+                tableBody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-gray-500">No registered users.</td></tr>';
+                return;
+            }
+            
+            tableBody.innerHTML = '';
+            nonAdminUsers.forEach(user => {
+                const totalReports = allReports.filter(report => report.userId === user.uid).length;
+                const verifiedReports = allReports.filter(report => report.userId === user.uid && report.verified === true).length;
+                
+                const trustScore = user.trustScore !== undefined ? user.trustScore : 10;
+                const scoreColor = trustScore < 5 ? 'text-red-600' : (trustScore < 8 ? 'text-yellow-600' : 'text-green-600');
+                
+                tableBody.innerHTML += `<tr>
+                    <td class="px-4 py-4 text-sm font-medium">${user.displayName}</td>
+                    <td class="px-4 py-4 text-sm">${user.email}</td>
+                    <td class="px-4 py-4 text-sm font-bold ${scoreColor}">${trustScore} / 10</td>
+                    <td class="px-4 py-4 text-sm text-center font-medium">${totalReports}</td>
+                    <td class="px-4 py-4 text-sm text-center font-medium text-green-600">${verifiedReports}</td>
+                    <td class="px-4 py-4 text-sm">
+                        <button data-uid="${user.uid}" class="manage-user-btn bg-gray-600 text-white px-3 py-1 rounded-md hover:bg-gray-700">Manage</button>
+                    </td>
+                </tr>`;
+            });
+
+            document.querySelectorAll('.manage-user-btn').forEach(btn => btn.addEventListener('click', async e => {
+                const userDoc = await getDoc(doc(db, "users", e.target.dataset.uid));
+                if(userDoc.exists()) { 
+                    activeUser = { uid: userDoc.id, ...userDoc.data() }; 
+                    openManageUserModal(activeUser); 
+                }
+            }));
+        }
+
+
+        function setupAdminsListener() {
+             onSnapshot(query(collection(db, "users"), where("role", "==", "admin")), snapshot => {
+                const tableBody = document.getElementById('admins-table-body');
+                if (snapshot.empty) { tableBody.innerHTML = '<tr><td colspan="2" class="text-center py-4 text-gray-500">No admins found.</td></tr>'; return; }
+                tableBody.innerHTML = '';
+                snapshot.docs.forEach(doc => {
+                    const admin = doc.data();
+                    tableBody.innerHTML += `<tr><td class="px-4 py-4 text-sm font-medium">${admin.displayName}</td><td class="px-4 py-4 text-sm">${admin.email}</td></tr>`;
+                });
+             });
+        }
+        
+        // --- APPWRITE SETUP (for media fetch only) ---
+        const APPWRITE_ENDPOINT = "https://nyc.cloud.appwrite.io/v1";
+        const APPWRITE_PROJECT_ID = "68bbb82d002c4764a68b";
+        const APPWRITE_BUCKET_ID = "68bbb9e20001af1ba9bd"; // <-- Replace with your Appwrite bucket ID
+        const appwriteClient = new Client();
+        appwriteClient.setEndpoint(APPWRITE_ENDPOINT).setProject(APPWRITE_PROJECT_ID);
+        const appwriteStorage = new Storage(appwriteClient);
+
+        function openReviewModal(report) {
+            const content = document.getElementById('review-modal-content');
+            let mediaHtml = '';
+            if (report.mediaUrl) {
+                // If mediaUrl is an Appwrite fileId, build the preview URL
+                let appwriteUrl = '';
+                if (report.mediaUrl.startsWith('appwrite:')) {
+                    // Custom: store as appwrite:fileId
+                    const fileId = report.mediaUrl.replace('appwrite:', '');
+                    appwriteUrl = `${APPWRITE_ENDPOINT}/storage/buckets/${APPWRITE_BUCKET_ID}/files/${fileId}/view?project=${APPWRITE_PROJECT_ID}`;
+                } else if (report.mediaUrl.includes('/storage/buckets/')) {
+                    // Already a full Appwrite URL
+                    appwriteUrl = report.mediaUrl;
+                } else {
+                    // Fallback: treat as direct URL
+                    appwriteUrl = report.mediaUrl;
+                }
+                // Show image or video based on extension
+                if (appwriteUrl.match(/\.(jpg|jpeg|png|gif)$/i)) {
+                    mediaHtml = `<div><strong>Media:</strong><br><img src="${appwriteUrl}" alt="Report Media" class="max-w-xs rounded shadow" /></div>`;
+                } else if (appwriteUrl.match(/\.(mp4|webm|ogg)$/i)) {
+                    mediaHtml = `<div><strong>Media:</strong><br><video src="${appwriteUrl}" controls class="max-w-xs rounded shadow"></video></div>`;
+                } else {
+                    mediaHtml = `<div><strong>Media:</strong><br><a href="${appwriteUrl}" target="_blank" class="text-incois-blue-600 hover:underline">View Uploaded Media</a></div>`;
+                }
+            }
+            content.innerHTML = `<div><strong>Event Type:</strong> ${report.eventType}</div><div><strong>Location:</strong> ${report.locationName}</div><div id="review-map" class="h-48 w-full bg-slate-200 rounded-md"></div><div><strong>Description:</strong><p class="p-2 bg-slate-50 rounded-md">${report.description || 'N/A'}</p></div>${mediaHtml}<hr><div><strong>Submitted by:</strong> ${report.userDisplayName} (${report.userId})</div><div><strong>Timestamp:</strong> ${report.timestamp.toDate().toLocaleString()}</div><div class="flex justify-end space-x-3 pt-4"><button id="action-reject" class="bg-red-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-red-700">Reject</button><button id="action-verify" class="bg-green-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-green-700">Verify</button></div>`;
+            openModal('reviewModal');
+            
+            const reviewMap = L.map('review-map').setView([report.latitude, report.longitude], 13);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(reviewMap);
+            L.marker([report.latitude, report.longitude]).addTo(reviewMap);
+            
+            document.getElementById('action-verify').addEventListener('click', () => handleReportAction(true));
+            document.getElementById('action-reject').addEventListener('click', () => openModal('confirmRejectModal'));
+        }
+
+        async function handleReportAction(isVerified, withPenalty = false) {
+            if (!activeReport) return;
+            const reportRef = doc(db, "reports", activeReport.id);
+            const userRef = doc(db, "users", activeReport.userId);
+
+            try {
+                await updateDoc(reportRef, { status: isVerified ? "Verified" : "Rejected", verified: isVerified });
+                if (!isVerified && withPenalty && activeReport.userId) { // Don't penalize anonymous users
+                    const userDoc = await getDoc(userRef);
+                    if (userDoc.exists()) { // Ensure user document exists before trying to update
+                       await updateDoc(userRef, { trustScore: increment(-1) });
+                    }
+                }
+            } catch (error) { console.error("Error updating document: ", error); alert("Action failed."); } 
+            finally { closeModal('reviewModal'); closeModal('confirmRejectModal'); activeReport = null; }
+        }
+
+        function openManageUserModal(user) {
+            const content = document.getElementById('manage-user-content');
+            const trustScore = user.trustScore !== undefined ? user.trustScore : 10;
+            content.innerHTML = `
+                <p><strong>Name:</strong> ${user.displayName}</p>
+                <p><strong>Email:</strong> ${user.email}</p>
+                <div>
+                    <label for="trust-score-input" class="block text-sm font-medium text-gray-700">Trust Score</label>
+                    <input type="number" id="trust-score-input" value="${trustScore}" min="0" max="10" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md">
+                </div>
+            `;
+            openModal('manageUserModal');
+        }
+
+        async function handleUserUpdate() {
+            if (!activeUser) return;
+            const newScore = parseInt(document.getElementById('trust-score-input').value);
+            if (isNaN(newScore) || newScore < 0 || newScore > 10) {
+                alert("Please enter a valid trust score between 0 and 10.");
+                return;
+            }
+            try {
+                await updateDoc(doc(db, "users", activeUser.uid), { trustScore: newScore });
+            } catch (error) { console.error("Failed to update user", error); alert("Update failed."); }
+            finally { closeModal('manageUserModal'); activeUser = null; }
+        }
+
+        async function handleAddAdmin(e) {
+            e.preventDefault();
+            const email = document.getElementById('admin-email').value;
+            const statusEl = document.getElementById('add-admin-status');
+            const q = query(collection(db, "users"), where("email", "==", email));
+            const querySnapshot = await getDocs(q);
+
+            if (querySnapshot.empty) {
+                statusEl.textContent = "Error: User with that email not found.";
+                statusEl.className = "text-sm mt-2 text-red-600";
+                return;
+            }
+            try {
+                const userDoc = querySnapshot.docs[0];
+                await updateDoc(doc(db, "users", userDoc.id), { role: 'admin' });
+                statusEl.textContent = `Success! ${email} is now an admin.`;
+                statusEl.className = "text-sm mt-2 text-green-600";
+                e.target.reset();
+            } catch(error) {
+                 statusEl.textContent = "An error occurred. Please try again.";
+                 statusEl.className = "text-sm mt-2 text-red-600";
+            }
+        }
+        
+        lucide.createIcons();
+    </script>
+</body>
+</html>
+
